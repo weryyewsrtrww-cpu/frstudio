@@ -12,6 +12,31 @@
 # Output: target/android/rustudio-<version>-<abi>.apk
 set -euo pipefail
 
+# Apply our changed files first.
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+if [ -f "$REPO/overlay.zip" ]; then unzip -o "$REPO/overlay.zip" -d "$REPO"; fi
+
+# Show "rustudio 2" in on-screen text (string literals only; identifiers and paths stay).
+python3 - "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+lit = re.compile(r'"(?:\\.|[^"\\])*"')
+name = re.compile(r'(?<![\w./\\\-=])([Rr]ustudio)(?![\w/\\\-_]|\.\w|::| 2\b)')
+def fix(m):
+    t = m.group(0)
+    return t if t in ('"rustudio"', '"Rustudio"') else name.sub(r'\1 2', t)
+total = 0
+files = list((root / "src").rglob("*.rs")) + list((root / "tools/android/java").rglob("*.java"))
+for p in files:
+    old = p.read_text(encoding="utf-8")
+    new = "".join(l if l.lstrip().startswith("//") else lit.sub(fix, l) for l in old.splitlines(True))
+    if new != old:
+        total += 1
+        p.write_text(new, encoding="utf-8")
+print("renamed in", total, "files")
+PY
+
+
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 
