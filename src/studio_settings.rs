@@ -206,7 +206,8 @@ pub struct Def {
 
 /// The first page is also the default for a new dialog.
 pub const RUSTUDIO_PAGE: usize = 0;
-pub const PAGES: &[&str] = &["rustudio", "Studio", "Selection", "Script Editor", "Diagnostics", "Network", "Physics", "Rendering"];
+const WHATS_NEW: &str = "What's New";
+pub const PAGES: &[&str] = &["rustudio", "Studio", "Selection", "Script Editor", "Diagnostics", "Network", "Physics", "Rendering", WHATS_NEW];
 
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1103,15 +1104,19 @@ impl Dialog {
         }
 
         // Pages that have a matching row; the shown page stays one of them.
-        let visible: Vec<usize> = (0..PAGES.len())
+        let mut visible: Vec<usize> = (0..PAGES.len())
             .filter(|&i| {
                 if i == RUSTUDIO_PAGE {
                     rustudio_core::rustudio_settings::OPTS.iter().any(|o| self.matches_opt(o))
+                } else if PAGES[i] == WHATS_NEW {
+                    WHATS_NEW.to_lowercase().contains(&self.search.trim().to_lowercase())
                 } else {
                     DEFS.iter().any(|d| d.page == PAGES[i] && self.matches(d))
                 }
             })
             .collect();
+        // Order: Studio pages, divider, rustudio 2, What's New.
+        visible.sort_by_key(|&i| if i == RUSTUDIO_PAGE { 1 } else if PAGES[i] == WHATS_NEW { 2 } else { 0 });
         if !visible.contains(&self.page) {
             if let Some(&f) = visible.first() {
                 self.page = f;
@@ -1124,9 +1129,10 @@ impl Dialog {
         let list = Rect::from_min_max(Pos2::new(full.min.x, top), Pos2::new(full.min.x + list_w, bottom));
         p.rect_filled(list, 0.0, c::list());
         for (n, &i) in visible.iter().enumerate() {
-            let gap = if n > 0 && visible[0] == RUSTUDIO_PAGE { 9.0 } else { 0.0 };
+            let split = visible.iter().position(|&v| v == RUSTUDIO_PAGE || PAGES[v] == WHATS_NEW).unwrap_or(0);
+            let gap = if split > 0 && n >= split { 9.0 } else { 0.0 };
             let r = Rect::from_min_size(Pos2::new(list.min.x, list.min.y + n as f32 * LIST_ROW_H + gap), Vec2::new(list_w, LIST_ROW_H));
-            if n == 1 && gap > 0.0 {
+            if n == split && gap > 0.0 {
                 p.hline(list.min.x + 4.0..=list.max.x - 4.0, r.min.y - gap / 2.0, egui::Stroke::new(1.0, c::divider()));
             }
             let resp = ui.interact(r, egui::Id::new(("studio_settings_page", i)), Sense::click());
@@ -1136,7 +1142,7 @@ impl Dialog {
             } else if resp.hovered() {
                 p.rect_filled(r, 0.0, c::list_hover());
             }
-            p.text(Pos2::new(r.min.x + 4.0, r.center().y), egui::Align2::LEFT_CENTER, PAGES[i], FontId::proportional(FONT), c::text());
+            p.text(Pos2::new(r.min.x + 4.0, r.center().y), egui::Align2::LEFT_CENTER, if i == RUSTUDIO_PAGE { "rustudio 2" } else { PAGES[i] }, FontId::proportional(FONT), c::text());
             if resp.clicked() && i != self.page {
                 self.page = i;
                 self.editing = None;
@@ -1216,6 +1222,23 @@ impl Dialog {
     fn grid(&mut self, ui: &mut egui::Ui) {
         if self.page == RUSTUDIO_PAGE {
             return self.rustudio_grid(ui);
+        }
+        if PAGES[self.page] == WHATS_NEW {
+            const NEWS: &[&str] = &[
+                "Audio API, Voice Chat, Speech and Browser Sound",
+                "Playtesting, Physics, Engine and Rendering",
+                "Editor, Script Editor, Serialization",
+                "Team Create and MCP",
+                "Mobile, Android, iOS and Device Play",
+            ];
+            ui.add_space(12.0);
+            ui.label(egui::RichText::new("What's New in 0.11.5").size(20.0).strong().color(c::text()));
+            ui.add_space(8.0);
+            for item in NEWS {
+                ui.label(egui::RichText::new(format!("- {item}")).color(c::text()));
+                ui.add_space(4.0);
+            }
+            return;
         }
         let page = PAGES[self.page];
         let rows: Vec<usize> = (0..DEFS.len()).filter(|&i| DEFS[i].page == page && self.matches(&DEFS[i])).collect();
